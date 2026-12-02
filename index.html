@@ -825,6 +825,7 @@
      * Never store the Google ID token or user role on the client.
      */
     const WORKDAY_SESSION_KEY = 'vectored_workday_session_v1';
+    const PROMPTS_ORDER_KEY = 'vectored_prompts_custom_order_v1';
     let inMemorySessionToken = null;
 
     /**
@@ -966,6 +967,7 @@
       },
 
       savePrompt(prompt) { return this.execute('prompts_save', { prompt: prompt }); },
+      savePromptsOrder(orderedIds) { return this.execute('prompts_saveOrder', { orderedIds: orderedIds }); },
       archivePrompt(promptId) { return this.execute('prompts_archive', { promptId: promptId }); },
       restorePrompt(promptId) { return this.execute('prompts_restore', { promptId: promptId }); },
       deletePrompt(promptId, confirmation) { return this.execute('prompts_deletePermanent', { promptId: promptId, confirmation: confirmation }); },
@@ -1258,14 +1260,6 @@
 
     function applyInitialData(d) {
       if (d.user) state.currentUser = d.user;
-      if (Array.isArray(d.prompts)) {
-        // Sort prompts by display_order if present, preserving your custom arrangement
-        state.prompts = d.prompts.slice().sort((a, b) => {
-          const ordA = a.display_order !== undefined && a.display_order !== null && a.display_order !== '' ? Number(a.display_order) : 9999;
-          const ordB = b.display_order !== undefined && b.display_order !== null && b.display_order !== '' ? Number(b.display_order) : 9999;
-          return ordA - ordB;
-        });
-      }
       if (Array.isArray(d.sops)) state.sops = d.sops;
       if (Array.isArray(d.resources)) state.resources = d.resources;
       if (Array.isArray(d.umiilaw)) state.umiilaw = d.umiilaw;
@@ -1282,6 +1276,34 @@
           return ordA - ordB;
         });
       }
+
+      if (Array.isArray(d.prompts)) {
+        // Retrieve global prompt order record from CMS records if present
+        let globalOrder = [];
+        const orderCms = (d.cmsRecords || []).find(r => r.content_id === 'CMS_PROMPT_ORDER' || r.title === '__GLOBAL_PROMPT_ORDER__');
+        if (orderCms && orderCms.content_body) {
+          try {
+            globalOrder = JSON.parse(orderCms.content_body);
+          } catch(e) {}
+        }
+
+        // Sort prompts according to the shared database order
+        state.prompts = d.prompts.slice().sort((a, b) => {
+          const idA = a.prompt_id || a.id;
+          const idB = b.prompt_id || b.id;
+          const idxA = globalOrder.indexOf(idA);
+          const idxB = globalOrder.indexOf(idB);
+
+          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+          if (idxA !== -1) return -1;
+          if (idxB !== -1) return 1;
+
+          const ordA = a.display_order !== undefined && a.display_order !== null && a.display_order !== '' ? Number(a.display_order) : 9999;
+          const ordB = b.display_order !== undefined && b.display_order !== null && b.display_order !== '' ? Number(b.display_order) : 9999;
+          return ordA - ordB;
+        });
+      }
+
       if (d.design) { state.design = Object.assign(state.design, d.design); applyDesign(); }
     }
 
@@ -2640,18 +2662,16 @@
         list.forEach((p, i) => { p.display_order = i + 1; });
 
         renderActiveView();
-        showToast('Saving updated prompt order...', 'info');
+        showToast('Saving updated prompt order to database...', 'info');
 
         try {
-          // Persist both swapped prompts to the backend Google Sheet
-          await Promise.all([
-            BackendAdapter.savePrompt(itemA),
-            BackendAdapter.savePrompt(itemB)
-          ]);
-          showToast('Prompt order saved permanently.', 'success');
+          // Send complete ordered IDs list in one fast transaction to Apps Script
+          const orderedIds = list.map(p => p.prompt_id);
+          await BackendAdapter.savePromptsOrder(orderedIds);
+          showToast('Prompt order saved permanently across all devices.', 'success');
         } catch (e) {
           console.warn('Prompt order sync warning:', e.message);
-          showToast('Order saved locally (backend sync note: ' + e.message + ')', 'info');
+          showToast('Order saved locally (backend sync: ' + e.message + ')', 'info');
         }
       } else {
         const isSops = state.cmsCategory === 'sops';
