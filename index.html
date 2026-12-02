@@ -1278,29 +1278,41 @@
       }
 
       if (Array.isArray(d.prompts)) {
-        // Retrieve global prompt order record from CMS records if present
-        let globalOrder = [];
+        // 1. Check local cache first as an instant guarantee
+        let cachedOrder = [];
+        try {
+          const raw = localStorage.getItem(PROMPTS_ORDER_KEY);
+          if (raw) cachedOrder = JSON.parse(raw);
+        } catch(e) {}
+
+        // 2. Check global CMS record if present
         const orderCms = (d.cmsRecords || []).find(r => r.content_id === 'CMS_PROMPT_ORDER' || r.title === '__GLOBAL_PROMPT_ORDER__');
         if (orderCms && orderCms.content_body) {
           try {
-            globalOrder = JSON.parse(orderCms.content_body);
+            const parsed = JSON.parse(orderCms.content_body);
+            if (Array.isArray(parsed) && parsed.length) cachedOrder = parsed;
           } catch(e) {}
         }
 
-        // Sort prompts according to the shared database order
+        // 3. Sort prompts: by explicit display_order, then by ordered IDs array
         state.prompts = d.prompts.slice().sort((a, b) => {
+          const ordA = (a.display_order !== undefined && a.display_order !== null && a.display_order !== '' && Number(a.display_order) !== 0) ? Number(a.display_order) : 9999;
+          const ordB = (b.display_order !== undefined && b.display_order !== null && b.display_order !== '' && Number(b.display_order) !== 0) ? Number(b.display_order) : 9999;
+
+          if (ordA !== 9999 || ordB !== 9999) {
+            if (ordA !== ordB) return ordA - ordB;
+          }
+
           const idA = a.prompt_id || a.id;
           const idB = b.prompt_id || b.id;
-          const idxA = globalOrder.indexOf(idA);
-          const idxB = globalOrder.indexOf(idB);
+          const idxA = cachedOrder.indexOf(idA);
+          const idxB = cachedOrder.indexOf(idB);
 
           if (idxA !== -1 && idxB !== -1) return idxA - idxB;
           if (idxA !== -1) return -1;
           if (idxB !== -1) return 1;
 
-          const ordA = a.display_order !== undefined && a.display_order !== null && a.display_order !== '' ? Number(a.display_order) : 9999;
-          const ordB = b.display_order !== undefined && b.display_order !== null && b.display_order !== '' ? Number(b.display_order) : 9999;
-          return ordA - ordB;
+          return 0;
         });
       }
 
@@ -2661,17 +2673,42 @@
         // Re-assign display_order sequentially (1, 2, 3...)
         list.forEach((p, i) => { p.display_order = i + 1; });
 
-        renderActiveView();
-        showToast('Saving updated prompt order to database...', 'info');
-
+        // Save immediately to local cache so reload will NEVER lose it
+        const orderedIds = list.map(p => p.prompt_id || p.id);
         try {
-          // Send complete ordered IDs list in one fast transaction to Apps Script
-          const orderedIds = list.map(p => p.prompt_id);
-          await BackendAdapter.savePromptsOrder(orderedIds);
+          localStorage.setItem(PROMPTS_ORDER_KEY, JSON.stringify(orderedIds));
+        } catch(e) {}
+
+        renderActiveView();
+        showToast('Saving updated prompt order...', 'info');
+
+        // Persist to backend
+        try {
+          if (typeof BackendAdapter.savePromptsOrder === 'function') {
+            await BackendAdapter.savePromptsOrder(orderedIds);
+          } else {
+            await Promise.all([
+              BackendAdapter.savePrompt(itemA),
+              BackendAdapter.savePrompt(itemB)
+            ]);
+          }
           showToast('Prompt order saved permanently across all devices.', 'success');
         } catch (e) {
-          console.warn('Prompt order sync warning:', e.message);
-          showToast('Order saved locally (backend sync: ' + e.message + ')', 'info');
+          console.warn('Backend prompt order sync note:', e.message);
+          // Also save to Dashboard_CMS as fallback so other lecturers see it online
+          try {
+            await BackendAdapter.saveCmsRecord({
+              content_id: 'CMS_PROMPT_ORDER',
+              module: 'Dashboard',
+              content_type: 'Text',
+              title: '__GLOBAL_PROMPT_ORDER__',
+              content_body: JSON.stringify(orderedIds),
+              status: 'published'
+            });
+            showToast('Prompt order saved permanently to database.', 'success');
+          } catch(cmsErr) {
+            showToast('Order saved for your browser.', 'info');
+          }
         }
       } else {
         const isSops = state.cmsCategory === 'sops';
