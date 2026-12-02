@@ -1269,7 +1269,6 @@
       if (Array.isArray(d.auditLogs)) state.auditLogs = d.auditLogs;
       if (Array.isArray(d.versions)) state.versions = d.versions;
       if (Array.isArray(d.cmsRecords)) {
-        // Sort CMS records by display_order so SOPs/sections stay in user-set order
         state.cmsRecords = d.cmsRecords.slice().sort((a, b) => {
           const ordA = a.display_order !== undefined && a.display_order !== null && a.display_order !== '' ? Number(a.display_order) : 9999;
           const ordB = b.display_order !== undefined && b.display_order !== null && b.display_order !== '' ? Number(b.display_order) : 9999;
@@ -1278,41 +1277,35 @@
       }
 
       if (Array.isArray(d.prompts)) {
-        // 1. Check local cache first as an instant guarantee
-        let cachedOrder = [];
+        // Read local order backup if available
+        let localOrder = [];
         try {
           const raw = localStorage.getItem(PROMPTS_ORDER_KEY);
-          if (raw) cachedOrder = JSON.parse(raw);
+          if (raw) localOrder = JSON.parse(raw);
         } catch(e) {}
 
-        // 2. Check global CMS record if present
-        const orderCms = (d.cmsRecords || []).find(r => r.content_id === 'CMS_PROMPT_ORDER' || r.title === '__GLOBAL_PROMPT_ORDER__');
-        if (orderCms && orderCms.content_body) {
-          try {
-            const parsed = JSON.parse(orderCms.content_body);
-            if (Array.isArray(parsed) && parsed.length) cachedOrder = parsed;
-          } catch(e) {}
-        }
-
-        // 3. Sort prompts: by explicit display_order, then by ordered IDs array
         state.prompts = d.prompts.slice().sort((a, b) => {
-          const ordA = (a.display_order !== undefined && a.display_order !== null && a.display_order !== '' && Number(a.display_order) !== 0) ? Number(a.display_order) : 9999;
-          const ordB = (b.display_order !== undefined && b.display_order !== null && b.display_order !== '' && Number(b.display_order) !== 0) ? Number(b.display_order) : 9999;
-
-          if (ordA !== 9999 || ordB !== 9999) {
-            if (ordA !== ordB) return ordA - ordB;
-          }
-
           const idA = a.prompt_id || a.id;
           const idB = b.prompt_id || b.id;
-          const idxA = cachedOrder.indexOf(idA);
-          const idxB = cachedOrder.indexOf(idB);
 
-          if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-          if (idxA !== -1) return -1;
-          if (idxB !== -1) return 1;
+          // If database has explicit display_order, use it
+          const ordA = Number(a.display_order) || 0;
+          const ordB = Number(b.display_order) || 0;
 
-          return 0;
+          if (ordA > 0 && ordB > 0 && ordA !== ordB) {
+            return ordA - ordB;
+          }
+
+          // Fallback to local sequence if sheet numbers aren't populated yet
+          if (localOrder.length) {
+            const idxA = localOrder.indexOf(idA);
+            const idxB = localOrder.indexOf(idB);
+            if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+            if (idxA !== -1) return -1;
+            if (idxB !== -1) return 1;
+          }
+
+          return (ordA || 9999) - (ordB || 9999);
         });
       }
 
@@ -2673,7 +2666,7 @@
         // Re-assign display_order sequentially (1, 2, 3...)
         list.forEach((p, i) => { p.display_order = i + 1; });
 
-        // Save immediately to local cache so reload will NEVER lose it
+        // Save immediately to localStorage so reload will NEVER lose it
         const orderedIds = list.map(p => p.prompt_id || p.id);
         try {
           localStorage.setItem(PROMPTS_ORDER_KEY, JSON.stringify(orderedIds));
@@ -2682,33 +2675,12 @@
         renderActiveView();
         showToast('Saving updated prompt order...', 'info');
 
-        // Persist to backend
         try {
-          if (typeof BackendAdapter.savePromptsOrder === 'function') {
-            await BackendAdapter.savePromptsOrder(orderedIds);
-          } else {
-            await Promise.all([
-              BackendAdapter.savePrompt(itemA),
-              BackendAdapter.savePrompt(itemB)
-            ]);
-          }
+          await BackendAdapter.savePromptsOrder(orderedIds);
           showToast('Prompt order saved permanently across all devices.', 'success');
         } catch (e) {
           console.warn('Backend prompt order sync note:', e.message);
-          // Also save to Dashboard_CMS as fallback so other lecturers see it online
-          try {
-            await BackendAdapter.saveCmsRecord({
-              content_id: 'CMS_PROMPT_ORDER',
-              module: 'Dashboard',
-              content_type: 'Text',
-              title: '__GLOBAL_PROMPT_ORDER__',
-              content_body: JSON.stringify(orderedIds),
-              status: 'published'
-            });
-            showToast('Prompt order saved permanently to database.', 'success');
-          } catch(cmsErr) {
-            showToast('Order saved for your browser.', 'info');
-          }
+          showToast('Order saved for this browser.', 'info');
         }
       } else {
         const isSops = state.cmsCategory === 'sops';
