@@ -1092,14 +1092,10 @@
     }
 
     // Restore the opaque server-issued workday session after every page load.
-    // Read Local Storage at restore time (not only once during script evaluation)
-    // so the in-memory adapter always receives the persisted credential.
     window.addEventListener('load', async () => {
       initGis();
       renderAll();
 
-      // Do not make session restoration depend on the optional health-check request.
-      // A slow health check must not prevent the authenticated session from loading.
       const connectionCheck = BackendAdapter.checkConnection();
       await restoreWorkdaySession();
       await connectionCheck;
@@ -1121,14 +1117,10 @@
         return false;
       }
 
-      // Rehydrate the token used by BackendAdapter.execute().
       inMemorySessionToken = storedToken;
 
       try {
         const res = await BackendAdapter.fetchInitialData();
-
-        // Apps Script deployments may wrap the payload in `data`; accept the
-        // documented envelope and the equivalent direct-user envelope.
         const payload = (res && res.data && typeof res.data === 'object') ? res.data : res;
         const restoredUser = payload && (
           payload.user ||
@@ -1146,8 +1138,6 @@
           return true;
         }
 
-        // A successful HTTP response without an identifiable user is not
-        // treated as a valid login; keep the credential for diagnosis.
         console.error('[Session Restore] Unexpected backend response:', res);
         setLoginError('Your saved session could not be verified. Please sign in again.');
         return false;
@@ -1162,9 +1152,8 @@
           renderAll();
           setLoginError('Your workday session has expired or is no longer authorized. Please sign in again.');
         } else {
-          // Keep the token on temporary proxy/network errors; do not force re-login.
-          setLoginError('Could not reconnect to your saved session. Check your connection and refresh this page. Your saved session has been retained.');
-          showToast('Session restore could not reach the backend. Your saved session has been retained.', 'error');
+          setLoginError('Could not reconnect to your saved session. Check your connection and refresh this page.');
+          showToast('Session restore could not reach the backend.', 'error');
         }
 
         console.warn('[Session Restore] Request failed:', err);
@@ -1223,7 +1212,6 @@
       try {
         const authResult = await BackendAdapter.verifyIdToken(idToken);
         if (authResult && authResult.success && authResult.user) {
-          // Persist only the opaque server-issued session credential (never the Google ID token).
           if (!authResult.sessionToken) {
             throw new Error('The backend authenticated your Google account but did not return a workday session token.');
           }
@@ -1277,7 +1265,6 @@
       }
 
       if (Array.isArray(d.prompts)) {
-        // Read local order backup if available
         let localOrder = [];
         try {
           const raw = localStorage.getItem(PROMPTS_ORDER_KEY);
@@ -1288,7 +1275,6 @@
           const idA = a.prompt_id || a.id;
           const idB = b.prompt_id || b.id;
 
-          // If database has explicit display_order, use it
           const ordA = Number(a.display_order) || 0;
           const ordB = Number(b.display_order) || 0;
 
@@ -1296,7 +1282,6 @@
             return ordA - ordB;
           }
 
-          // Fallback to local sequence if sheet numbers aren't populated yet
           if (localOrder.length) {
             const idxA = localOrder.indexOf(idA);
             const idxB = localOrder.indexOf(idB);
@@ -1594,7 +1579,6 @@
       const renderer = routes[state.activeView] || renderStaffDashboard;
       container.innerHTML = renderer();
 
-      // Trigger Mermaid rendering cleanly when Workflow Guide is opened
       if (state.activeView === 'workflow-guide') {
         setTimeout(initWorkflowMermaid, 50);
       }
@@ -1709,7 +1693,6 @@
           </div>
         </div>
 
-        <!-- SECTION 1: JTBD SELECTOR -->
         <div class="card" style="margin-bottom:20px;">
           <div class="card-header">
             <div>
@@ -1747,7 +1730,6 @@
             </div>
           </div>
 
-          <!-- Active Path Detailed Recipe -->
           <div style="background:rgba(11,25,44,0.9);border:1px solid var(--gray-border);border-radius:var(--radius-md);padding:16px;">
             <div style="border-bottom:1px solid rgba(148,163,184,0.14);padding-bottom:10px;margin-bottom:14px;">
               <span class="badge badge-gold" style="margin-bottom:6px;">ACTIVE RECIPE</span>
@@ -1781,7 +1763,6 @@
           </div>
         </div>
 
-        <!-- SECTION 2: MERMAID FLOWCHART -->
         <div class="card" style="margin-bottom:20px;">
           <div class="card-header">
             <div>
@@ -2258,7 +2239,6 @@
         out.textContent = getQuickGenerateOutput(selected);
       }
 
-      // Real-time evaluation of required fields and dynamic button unlocking
       if (selected) {
         const fields = getQuickGenerateFields(selected);
         const missing = fields.filter(f => f.required && !String((state.quickGenValues || {})[f.key] || '').trim());
@@ -2565,7 +2545,6 @@
         const url = await BackendAdapter.getResourceDownloadUrl(fileId);
         if (url) {
           if (url.startsWith('data:')) {
-            // Base64 Data URI download
             const a = document.createElement('a');
             a.href = url;
             a.download = 'downloaded_resource';
