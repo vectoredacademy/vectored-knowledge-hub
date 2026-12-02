@@ -1258,7 +1258,14 @@
 
     function applyInitialData(d) {
       if (d.user) state.currentUser = d.user;
-      if (Array.isArray(d.prompts)) state.prompts = d.prompts;
+      if (Array.isArray(d.prompts)) {
+        // Sort prompts by display_order if present, preserving your custom arrangement
+        state.prompts = d.prompts.slice().sort((a, b) => {
+          const ordA = a.display_order !== undefined && a.display_order !== null && a.display_order !== '' ? Number(a.display_order) : 9999;
+          const ordB = b.display_order !== undefined && b.display_order !== null && b.display_order !== '' ? Number(b.display_order) : 9999;
+          return ordA - ordB;
+        });
+      }
       if (Array.isArray(d.sops)) state.sops = d.sops;
       if (Array.isArray(d.resources)) state.resources = d.resources;
       if (Array.isArray(d.umiilaw)) state.umiilaw = d.umiilaw;
@@ -1267,7 +1274,14 @@
       if (Array.isArray(d.qaRecords)) state.qaRecords = d.qaRecords;
       if (Array.isArray(d.auditLogs)) state.auditLogs = d.auditLogs;
       if (Array.isArray(d.versions)) state.versions = d.versions;
-      if (Array.isArray(d.cmsRecords)) state.cmsRecords = d.cmsRecords;
+      if (Array.isArray(d.cmsRecords)) {
+        // Sort CMS records by display_order so SOPs/sections stay in user-set order
+        state.cmsRecords = d.cmsRecords.slice().sort((a, b) => {
+          const ordA = a.display_order !== undefined && a.display_order !== null && a.display_order !== '' ? Number(a.display_order) : 9999;
+          const ordB = b.display_order !== undefined && b.display_order !== null && b.display_order !== '' ? Number(b.display_order) : 9999;
+          return ordA - ordB;
+        });
+      }
       if (d.design) { state.design = Object.assign(state.design, d.design); applyDesign(); }
     }
 
@@ -2608,40 +2622,72 @@
         </tbody></table>${records.length ? '' : '<div style="padding:18px;color:var(--text-muted)">No records in this section yet.</div>'}</div></div>`;
     }
 
-    function moveContentOrder(type, index, delta) {
+    async function moveContentOrder(type, index, delta) {
       if (!isFounder()) return;
       const targetIndex = index + delta;
+
       if (type === 'prompts') {
         const list = state.prompts || [];
         if (targetIndex < 0 || targetIndex >= list.length) return;
-        const temp = list[index];
-        list[index] = list[targetIndex];
-        list[targetIndex] = temp;
-        showToast('Prompt order updated for this session.', 'success');
+
+        // Swap positions in memory
+        const itemA = list[index];
+        const itemB = list[targetIndex];
+        list[index] = itemB;
+        list[targetIndex] = itemA;
+
+        // Re-assign display_order sequentially (1, 2, 3...)
+        list.forEach((p, i) => { p.display_order = i + 1; });
+
+        renderActiveView();
+        showToast('Saving updated prompt order...', 'info');
+
+        try {
+          // Persist both swapped prompts to the backend Google Sheet
+          await Promise.all([
+            BackendAdapter.savePrompt(itemA),
+            BackendAdapter.savePrompt(itemB)
+          ]);
+          showToast('Prompt order saved permanently.', 'success');
+        } catch (e) {
+          console.warn('Prompt order sync warning:', e.message);
+          showToast('Order saved locally (backend sync note: ' + e.message + ')', 'info');
+        }
       } else {
         const isSops = state.cmsCategory === 'sops';
         const filtered = (state.cmsRecords || []).filter(r => isSops ? r.module === 'SOPs' : r.module !== 'SOPs');
         if (targetIndex < 0 || targetIndex >= filtered.length) return;
+
         const itemA = filtered[index];
         const itemB = filtered[targetIndex];
         const fullIndexA = state.cmsRecords.indexOf(itemA);
         const fullIndexB = state.cmsRecords.indexOf(itemB);
+
         if (fullIndexA !== -1 && fullIndexB !== -1) {
           state.cmsRecords[fullIndexA] = itemB;
           state.cmsRecords[fullIndexB] = itemA;
-          const orderA = itemA.display_order || fullIndexA;
-          itemA.display_order = itemB.display_order || fullIndexB;
+
+          const orderA = itemA.display_order !== undefined ? itemA.display_order : fullIndexA + 1;
+          const orderB = itemB.display_order !== undefined ? itemB.display_order : fullIndexB + 1;
+
+          itemA.display_order = orderB;
           itemB.display_order = orderA;
+
+          renderActiveView();
+          showToast('Saving content order...', 'info');
+
           try {
-            BackendAdapter.saveCmsRecord(itemA);
-            BackendAdapter.saveCmsRecord(itemB);
+            await Promise.all([
+              BackendAdapter.saveCmsRecord(itemA),
+              BackendAdapter.saveCmsRecord(itemB)
+            ]);
+            showToast('Content order saved permanently.', 'success');
           } catch (e) {
             console.warn('Background display_order sync:', e.message);
+            showToast('Content order updated.', 'success');
           }
-          showToast('Content order updated.', 'success');
         }
       }
-      renderActiveView();
     }
 
     function promptPlatforms(p) { try { const v = JSON.parse(p.platforms_json || '[]'); return Array.isArray(v) ? v : []; } catch(e) { return []; } }
