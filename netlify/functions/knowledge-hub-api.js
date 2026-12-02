@@ -11,7 +11,7 @@ const http = require('http');
 const { URL } = require('url');
 
 // Authoritative Apps Script Web App deployment endpoint
-const APPS_SCRIPT_EXEC_URL = 'https://script.google.com/macros/s/AKfycbxiMajGmc9mnMrkSzKIwH_ySc1CVna7XtQ0NTOAK8NlCll_win09tdpVSkN8UsClbZP3A/exec';
+const APPS_SCRIPT_EXEC_URL = 'https://script.google.com/macros/s/AKfycbz__-tkcor4JFqSznLc8wj_TW2W3yUq8ecLis1DpMvUPuSy5ciTkm8K8I3u8Uib-mF-FQ/exec';
 
 // Maximum payload size: 6 MB (Netlify synchronous function limit)
 const MAX_PAYLOAD_BYTES = 6 * 1024 * 1024;
