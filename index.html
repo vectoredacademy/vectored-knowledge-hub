@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VectorEd Academy Knowledge Hub</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://fonts.gstatic.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <!-- Google Identity Services (GIS) Web SDK -->
@@ -1219,7 +1219,6 @@
       }
     }
 
-
     function applyInitialData(d) {
       if (d.user) state.currentUser = d.user;
       if (Array.isArray(d.prompts)) state.prompts = d.prompts;
@@ -1847,7 +1846,7 @@
         <div class="page-header"><div><h1>Prompt Detail & Quick Generate</h1><p class="page-subtitle">Fill in the prompt variables and copy a completed prompt. No external AI API call is made here.</p></div><div class="header-actions"><button class="btn btn-outline" onclick="navigate('prompts')">← Back to Prompts</button></div></div>
         <div class="card" style="margin-bottom:16px;"><div class="grid-2" style="align-items:end;"><div class="form-group" style="margin-bottom:0;"><label class="form-label">Select Master Prompt</label><select class="form-select" onchange="state.selectedPromptId=this.value;state.quickGenValues={};renderActiveView();">${availablePrompts.map(p=>`<option value="${p.prompt_id}" ${p.prompt_id===selected.prompt_id?'selected':''}>${escapeHtml(p.prompt_code)} — ${escapeHtml(p.title)}</option>`).join('')}</select></div><div class="row" style="justify-content:flex-end;"><span class="code-tag">${escapeHtml(selected.prompt_code)}</span><span class="badge badge-navy">${escapeHtml(selected.current_version || 'v1.0')}</span>${promptPlatforms(selected).map(x=>`<span class="badge badge-gold">${escapeHtml(x)}</span>`).join('')}</div></div></div>
         <div class="grid-2"><div class="card"><div class="card-header"><div class="card-title">Configure Prompt (${fields.length} inputs)</div><button class="btn btn-sm btn-outline" onclick="state.quickGenValues={};renderActiveView();">Clear</button></div>${inputHtml || '<div class="callout info">No input fields configured and no [PLACEHOLDER] tokens were detected. You can still copy the original prompt.</div>'}<div class="card-meta">Fields marked * are required before copying.</div></div>
-        <div class="card"><div class="card-header"><div class="card-title">${showingOriginal?'Original Prompt':'Completed Prompt'}</div><div class="row"><button class="btn btn-sm ${!showingOriginal?'btn-primary':'btn-outline'}" onclick="state.quickGenViewMode='assembled';renderActiveView();">Completed</button><button class="btn btn-sm ${showingOriginal?'btn-primary':'btn-outline'}" onclick="state.quickGenViewMode='original';renderActiveView();">Original</button></div></div><div id="qg-output-block" class="prompt-block">${escapeHtml(output)}</div><div class="row" style="justify-content:flex-end;margin-top:12px;"><button class="btn btn-gold" onclick="copyAssembledPrompt()" ${missing.length?'disabled':''}>Copy Completed Prompt</button></div>${missing.length?`<div class="callout gold" style="margin-top:10px;">Complete required fields: ${missing.map(f=>escapeHtml(f.label)).join(', ')}</div>`:''}</div></div>`;
+        <div class="card"><div class="card-header"><div class="card-title">${showingOriginal?'Original Prompt':'Completed Prompt'}</div><div class="row"><button class="btn btn-sm ${!showingOriginal?'btn-primary':'btn-outline'}" onclick="state.quickGenViewMode='assembled';renderActiveView();">Completed</button><button class="btn btn-sm ${showingOriginal?'btn-primary':'btn-outline'}" onclick="state.quickGenViewMode='original';renderActiveView();">Original</button></div></div><div id="qg-output-block" class="prompt-block">${escapeHtml(output)}</div><div class="row" style="justify-content:flex-end;margin-top:12px;"><button class="btn btn-gold" id="btn-copy-assembled" onclick="copyAssembledPrompt()" ${missing.length?'disabled':''}>Copy Completed Prompt</button></div><div id="qg-missing-warning" class="callout gold ${missing.length?'':'hidden'}" style="margin-top:10px;">Complete required fields: ${missing.map(f=>escapeHtml(f.label)).join(', ')}</div></div></div>`;
     }
 
     function updateQuickGenValue(token, value) {
@@ -1855,7 +1854,34 @@
       state.quickGenValues[token] = value;
       const selected = state.prompts.find(p => p.prompt_id === state.selectedPromptId);
       const out = document.getElementById('qg-output-block');
-      if (selected && out && state.quickGenViewMode !== 'original') out.textContent = getQuickGenerateOutput(selected);
+      if (selected && out && state.quickGenViewMode !== 'original') {
+        out.textContent = getQuickGenerateOutput(selected);
+      }
+
+      // Real-time evaluation of required fields and dynamic button unlocking
+      if (selected) {
+        const fields = getQuickGenerateFields(selected);
+        const missing = fields.filter(f => f.required && !String((state.quickGenValues || {})[f.key] || '').trim());
+        const copyBtn = document.getElementById('btn-copy-assembled') || document.querySelector('button[onclick="copyAssembledPrompt()"]');
+        const warningBox = document.getElementById('qg-missing-warning');
+
+        if (copyBtn) {
+          if (missing.length > 0) {
+            copyBtn.setAttribute('disabled', 'true');
+          } else {
+            copyBtn.removeAttribute('disabled');
+          }
+        }
+
+        if (warningBox) {
+          if (missing.length > 0) {
+            warningBox.classList.remove('hidden');
+            warningBox.textContent = `Complete required fields: ${missing.map(f => f.label).join(', ')}`;
+          } else {
+            warningBox.classList.add('hidden');
+          }
+        }
+      }
     }
 
     function copyAssembledPrompt() {
