@@ -1553,15 +1553,9 @@
       const renderer = routes[state.activeView] || renderStaffDashboard;
       container.innerHTML = renderer();
 
-      // Trigger Mermaid rendering when Workflow Guide is opened
-      if (state.activeView === 'workflow-guide' && typeof mermaid !== 'undefined') {
-        setTimeout(() => {
-          try {
-            mermaid.run({ querySelector: '.mermaid' });
-          } catch(e) {
-            console.warn('Mermaid rendering notice:', e);
-          }
-        }, 50);
+      // Trigger Mermaid rendering cleanly when Workflow Guide is opened
+      if (state.activeView === 'workflow-guide') {
+        setTimeout(initWorkflowMermaid, 50);
       }
     }
 
@@ -1763,96 +1757,120 @@
           </div>
 
           <div class="mermaid-card">
-            <div class="mermaid">
-%%{init: {'theme': 'dark', 'themeVariables': { 'darkMode': true, 'fontFamily': 'Inter', 'lineColor': '#F5A623'}}}%%
-flowchart TD
-    classDef ground fill:#0B192C,stroke:#38BDF8,stroke-width:2px,color:#FFFFFF;
-    classDef blueprint fill:#162235,stroke:#F5A623,stroke-width:2px,color:#FFFFFF;
-    classDef genAssess fill:#142542,stroke:#2589F5,stroke-width:2px,color:#FFFFFF;
-    classDef genResource fill:#13283E,stroke:#06B6D4,stroke-width:2px,color:#FFFFFF;
-    classDef solution fill:#201A38,stroke:#A855F7,stroke-width:2px,color:#FFFFFF;
-    classDef qaGate fill:#2C1523,stroke:#FB7185,stroke-width:2px,color:#FFFFFF;
-    classDef release fill:#062E20,stroke:#34D399,stroke-width:2px,color:#FFFFFF;
-    classDef loopBack fill:#1E293B,stroke:#94A3B8,stroke-width:2px,color:#FFFFFF;
-
-    subgraph P0 ["PHASE 0 &bull; COURSE SCOPE GROUNDING (Run Once per Topic)"]
-        direction LR
-        CORE["VE-CORE-01<br/><b>Core Standard Kernel</b><br/><small>Notation & Tone Rules</small>"]:::ground --> 
-        SRC["VE-SRC-01<br/><b>Source Pack Analyst</b><br/><small>Taught Scope & Formulas</small>"]:::ground --> 
-        COMP["VE-COMP-01<br/><b>Competency Mapper</b><br/><small>Creates Topic IDs (D1-D4)</small>"]:::ground
-    end
-
-    subgraph P1 ["PHASE 1 &bull; ASSESSMENT & MATERIAL BLUEPRINTING"]
-        BP["VE-BP-01 &bull; <b>Blueprint Designer</b><br/><small>Item Slots &bull; Cognitive Demands &bull; Marks & Time Budgets</small>"]:::blueprint
-    end
-
-    COMP --> BP
-
-    subgraph P2 ["PHASE 2 &bull; DELIVERABLE GENERATION TRACKS"]
-        direction TB
-        subgraph TR_ASSESS ["Track A: Formal Assessment Papers"]
-            direction LR
-            MOCK["VE-MOCK-01<br/><b>Weekly Mock Exam</b><br/><small>Blueprint Solved MCQs</small>"]:::genAssess
-            QUIZ["VE-QUIZ-01<br/><b>Weekly Retrieval Quiz</b><br/><small>15-Min Quick Check</small>"]:::genAssess
-        end
-
-        subgraph TR_PRACTICE ["Track B: Active Learning & Practice Sets"]
-            direction LR
-            PRAC["VE-PRAC-01<br/><b>Targeted Practice</b><br/><small>4-Tier Scaffolding</small>"]:::genResource
-            FORM["VE-FORM-01<br/><b>Formula Sheet</b><br/><small>Conditions & SI Units</small>"]:::genResource
-            FLASH["VE-FLASH-01<br/><b>Anki Flashcards</b><br/><small>Atomic Retrieval</small>"]:::genResource
-            IQUIZ["VE-IQUIZ-01<br/><b>Interactive Quiz</b><br/><small>Canvas / Web Embed</small>"]:::genResource
-            PRES["VE-PRES-01<br/><b>Tutorial Deck</b><br/><small>8-Step Micro-Script</small>"]:::genResource
-        end
-    end
-
-    BP --> TR_ASSESS
-    BP --> TR_PRACTICE
-
-    subgraph P3 ["PHASE 3 &bull; INDEPENDENT MATHEMATICAL VERIFICATION"]
-        SOL["VE-SOL-01 &bull; <b>Master Answer Key & Worked Solutions</b><br/><small>Mandatory Dual-Method Checks &bull; Boxed Answers &bull; M/A Marking Scheme</small>"]:::solution
-    end
-
-    TR_ASSESS --> SOL
-    PRAC --> SOL
-
-    subgraph P4 ["PHASE 4 &bull; QUALITY ASSURANCE & EXPORT AIR GAP"]
-        direction TB
-        QA["VE-QA-01 &bull; <b>Independent Quality Reviewer</b><br/><small>Adversarial Check across 12 Strict Verification Gates</small>"]:::qaGate
-        
-        DECISION{"QA Audit Verdict?"}:::qaGate
-        REV["VE-REV-01<br/><b>Targeted Revision</b><br/><small>Surgical Fix of Flags</small>"]:::qaGate
-        FMT["VE-FMT-01<br/><b>Formatting & Air Gap Export</b><br/><small>Student vs. Lecturer Files</small>"]:::release
-        RELEASE(["&check; LECTURER APPROVED FOR RELEASE"]):::release
-
-        QA --> DECISION
-        DECISION -- "Defects Found<br/>(REVISE/REJECT)" --> REV
-        REV --> QA
-        DECISION -- "Verified<br/>(PASS)" --> FMT
-        FMT --> RELEASE
-    end
-
-    SOL --> QA
-    FORM --> QA
-    FLASH --> QA
-    IQUIZ --> QA
-    PRES --> QA
-
-    subgraph P5 ["PHASE 5 &bull; POST-ASSESSMENT ANALYTICS & REMEDIATION LOOP"]
-        direction LR
-        DIAG["VE-DIAG-01<br/><b>Pre-Diagnostic</b><br/><small>Check Readiness</small>"]:::loopBack
-        STUDENTS[/"Students Complete Assessments"/]:::loopBack
-        ANL["VE-ANL-01<br/><b>Results & Error Analyst</b><br/><small>Isolate Error Codes</small>"]:::loopBack
-    end
-
-    RELEASE --> STUDENTS
-    DIAG --> STUDENTS
-    STUDENTS --> ANL
-    ANL ==> |"Feeds Diagnosed Errors Directly"| PRAC
+            <div id="workflow-mermaid-target" style="display:flex;justify-content:center;min-height:280px;align-items:center;">
+              <div style="color:var(--text-muted);font-size:12px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading Operational Flowchart...</div>
             </div>
           </div>
         </div>
       `;
+    }
+
+    function initWorkflowMermaid() {
+      const target = document.getElementById('workflow-mermaid-target');
+      if (!target || typeof mermaid === 'undefined') return;
+
+      const graphDefinition = [
+        'flowchart TD',
+        '    classDef ground fill:#0B192C,stroke:#38BDF8,stroke-width:2px,color:#FFFFFF;',
+        '    classDef blueprint fill:#162235,stroke:#F5A623,stroke-width:2px,color:#FFFFFF;',
+        '    classDef genAssess fill:#142542,stroke:#2589F5,stroke-width:2px,color:#FFFFFF;',
+        '    classDef genResource fill:#13283E,stroke:#06B6D4,stroke-width:2px,color:#FFFFFF;',
+        '    classDef solution fill:#201A38,stroke:#A855F7,stroke-width:2px,color:#FFFFFF;',
+        '    classDef qaGate fill:#2C1523,stroke:#FB7185,stroke-width:2px,color:#FFFFFF;',
+        '    classDef release fill:#062E20,stroke:#34D399,stroke-width:2px,color:#FFFFFF;',
+        '    classDef loopBack fill:#1E293B,stroke:#94A3B8,stroke-width:2px,color:#FFFFFF;',
+        '',
+        '    subgraph P0 [PHASE 0: COURSE SCOPE GROUNDING]',
+        '        direction LR',
+        '        CORE[VE-CORE-01: Core Kernel]:::ground --> SRC[VE-SRC-01: Source Analyst]:::ground --> COMP[VE-COMP-01: Competency Mapper]:::ground',
+        '    end',
+        '',
+        '    subgraph P1 [PHASE 1: MATERIAL BLUEPRINTING]',
+        '        BP[VE-BP-01: Blueprint Designer]:::blueprint',
+        '    end',
+        '',
+        '    COMP --> BP',
+        '',
+        '    subgraph P2 [PHASE 2: GENERATION TRACKS]',
+        '        direction TB',
+        '        subgraph TR_ASSESS [Track A: Formal Assessment]',
+        '            MOCK[VE-MOCK-01: Weekly Mock]:::genAssess',
+        '            QUIZ[VE-QUIZ-01: Retrieval Quiz]:::genAssess',
+        '        end',
+        '        subgraph TR_PRACTICE [Track B: Active Practice & Resources]',
+        '            PRAC[VE-PRAC-01: Targeted Practice]:::genResource',
+        '            FORM[VE-FORM-01: Formula Sheet]:::genResource',
+        '            FLASH[VE-FLASH-01: Anki Cards]:::genResource',
+        '            IQUIZ[VE-IQUIZ-01: Interactive Quiz]:::genResource',
+        '            PRES[VE-PRES-01: Tutorial Plan]:::genResource',
+        '        end',
+        '    end',
+        '',
+        '    BP --> TR_ASSESS',
+        '    BP --> TR_PRACTICE',
+        '',
+        '    subgraph P3 [PHASE 3: VERIFICATION & SOLUTIONS]',
+        '        SOL[VE-SOL-01: Master Solution Key]:::solution',
+        '    end',
+        '',
+        '    TR_ASSESS --> SOL',
+        '    PRAC --> SOL',
+        '',
+        '    subgraph P4 [PHASE 4: QUALITY ASSURANCE GATE]',
+        '        direction TB',
+        '        QA[VE-QA-01: Quality Reviewer]:::qaGate',
+        '        DECISION{QA Verdict?}:::qaGate',
+        '        REV[VE-REV-01: Targeted Revision]:::qaGate',
+        '        FMT[VE-FMT-01: Formatting & Air Gap]:::release',
+        '        RELEASE([APPROVED FOR RELEASE]):::release',
+        '',
+        '        QA --> DECISION',
+        '        DECISION -- Defects Found --> REV',
+        '        REV --> QA',
+        '        DECISION -- Verified PASS --> FMT',
+        '        FMT --> RELEASE',
+        '    end',
+        '',
+        '    SOL --> QA',
+        '    FORM --> QA',
+        '    FLASH --> QA',
+        '    IQUIZ --> QA',
+        '    PRES --> QA',
+        '',
+        '    subgraph P5 [PHASE 5: ANALYTICS & REMEDIATION LOOP]',
+        '        direction LR',
+        '        DIAG[VE-DIAG-01: Pre-Diagnostic]:::loopBack',
+        '        STUDENTS[/Students Complete Tasks/]:::loopBack',
+        '        ANL[VE-ANL-01: Results & Error Analyst]:::loopBack',
+        '    end',
+        '',
+        '    RELEASE --> STUDENTS',
+        '    DIAG --> STUDENTS',
+        '    STUDENTS --> ANL',
+        '    ANL ==> |Feeds Diagnosed Errors| PRAC'
+      ].join('\n');
+
+      try {
+        mermaid.initialize({
+          startOnLoad: false,
+          theme: 'dark',
+          themeVariables: {
+            darkMode: true,
+            fontFamily: 'Inter',
+            lineColor: '#F5A623',
+            background: '#07111F'
+          }
+        });
+
+        mermaid.render('mermaid-svg-diagram', graphDefinition).then(result => {
+          target.innerHTML = result.svg;
+        }).catch(err => {
+          console.error('Mermaid render error:', err);
+          target.innerHTML = '<div class="callout gold">Flowchart preview could not render. Refresh page to reload.</div>';
+        });
+      } catch (e) {
+        console.error('Mermaid invocation error:', e);
+      }
     }
 
     function renderStaffDashboard() {
