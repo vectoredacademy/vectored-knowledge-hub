@@ -2238,11 +2238,51 @@
           <button class="tab-btn ${state.cmsCategory === 'sops' ? 'active' : ''}" onclick="state.cmsCategory='sops';renderActiveView();">SOPs</button>
           <button class="tab-btn ${state.cmsCategory === 'cms' ? 'active' : ''}" onclick="state.cmsCategory='cms';renderActiveView();">Other CMS Content</button>
         </div>
-        <div class="card"><div class="table-wrap"><table><thead><tr>${isPrompts ? '<th>Code / Title</th><th>Category</th><th>AI Platforms</th><th>Version</th>' : '<th>Title</th><th>Module</th><th>Type</th><th>Order</th>'}<th>Status</th><th>Actions</th></tr></thead><tbody>
-        ${records.map(r => { const status = String(r.status || 'draft').toLowerCase(); const id = isPrompts ? r.prompt_id : r.content_id; return `<tr>
-          ${isPrompts ? `<td><strong>${escapeHtml(r.prompt_code || '')}</strong><div>${escapeHtml(r.title || '')}</div></td><td>${escapeHtml(r.category || '')}</td><td>${escapeHtml(promptPlatforms(r).join(', '))}</td><td>${escapeHtml(r.current_version || '1')}</td>` : `<td><strong>${escapeHtml(r.title || '')}</strong><div class="card-meta">${escapeHtml(r.description || '')}</div></td><td>${escapeHtml(r.module || '')}</td><td>${escapeHtml(r.content_type || '')}</td><td>${escapeHtml(r.display_order || 0)}</td>`}
+        <div class="card"><div class="table-wrap"><table><thead><tr><th style="width:70px;text-align:center;">Order</th>${isPrompts ? '<th>Code / Title</th><th>Category</th><th>AI Platforms</th><th>Version</th>' : '<th>Title</th><th>Module</th><th>Type</th>'}<th>Status</th><th>Actions</th></tr></thead><tbody>
+        ${records.map((r, idx) => { const status = String(r.status || 'draft').toLowerCase(); const id = isPrompts ? r.prompt_id : r.content_id; return `<tr>
+          <td style="text-align:center;white-space:nowrap;">
+            <button class="btn btn-sm btn-ghost" title="Move Up" ${idx === 0 ? 'disabled' : ''} onclick="moveContentOrder('${isPrompts ? 'prompts' : 'cms'}', ${idx}, -1)" style="padding:2px 5px;font-size:11px;">▲</button>
+            <button class="btn btn-sm btn-ghost" title="Move Down" ${idx === records.length - 1 ? 'disabled' : ''} onclick="moveContentOrder('${isPrompts ? 'prompts' : 'cms'}', ${idx}, 1)" style="padding:2px 5px;font-size:11px;">▼</button>
+          </td>
+          ${isPrompts ? `<td><strong>${escapeHtml(r.prompt_code || '')}</strong><div>${escapeHtml(r.title || '')}</div></td><td>${escapeHtml(r.category || '')}</td><td>${escapeHtml(promptPlatforms(r).join(', '))}</td><td>${escapeHtml(r.current_version || '1')}</td>` : `<td><strong>${escapeHtml(r.title || '')}</strong><div class="card-meta">${escapeHtml(r.description || '')}</div></td><td>${escapeHtml(r.module || '')}</td><td>${escapeHtml(r.content_type || '')}</td>`}
           <td><span class="badge ${status === 'published' ? 'badge-success' : status === 'archived' ? 'badge-danger' : 'badge-gold'}">${escapeHtml(status.toUpperCase())}</span></td><td style="white-space:nowrap"><button class="btn btn-sm btn-outline" onclick="${isPrompts ? `openPromptEditor('${id}')` : `openCmsEditor('${id}')`}">Edit</button> ${status === 'archived' ? `<button class="btn btn-sm btn-outline" onclick="${isPrompts ? `restorePromptRecord('${id}')` : `restoreCmsRecord('${id}')`}">Restore</button>` : `<button class="btn btn-sm btn-outline" onclick="${isPrompts ? `archivePromptRecord('${id}')` : `archiveCmsRecord('${id}')`}">Archive</button>`} <button class="btn btn-sm btn-ghost" style="color:var(--danger)" onclick="${isPrompts ? `deletePromptRecord('${id}')` : `deleteCmsRecord('${id}')`}">Delete</button></td></tr>`; }).join('')}
         </tbody></table>${records.length ? '' : '<div style="padding:18px;color:var(--text-muted)">No records in this section yet.</div>'}</div></div>`;
+    }
+
+    function moveContentOrder(type, index, delta) {
+      if (!isFounder()) return;
+      const targetIndex = index + delta;
+      if (type === 'prompts') {
+        const list = state.prompts || [];
+        if (targetIndex < 0 || targetIndex >= list.length) return;
+        const temp = list[index];
+        list[index] = list[targetIndex];
+        list[targetIndex] = temp;
+        showToast('Prompt order updated for this session.', 'success');
+      } else {
+        const isSops = state.cmsCategory === 'sops';
+        const filtered = (state.cmsRecords || []).filter(r => isSops ? r.module === 'SOPs' : r.module !== 'SOPs');
+        if (targetIndex < 0 || targetIndex >= filtered.length) return;
+        const itemA = filtered[index];
+        const itemB = filtered[targetIndex];
+        const fullIndexA = state.cmsRecords.indexOf(itemA);
+        const fullIndexB = state.cmsRecords.indexOf(itemB);
+        if (fullIndexA !== -1 && fullIndexB !== -1) {
+          state.cmsRecords[fullIndexA] = itemB;
+          state.cmsRecords[fullIndexB] = itemA;
+          const orderA = itemA.display_order || fullIndexA;
+          itemA.display_order = itemB.display_order || fullIndexB;
+          itemB.display_order = orderA;
+          try {
+            BackendAdapter.saveCmsRecord(itemA);
+            BackendAdapter.saveCmsRecord(itemB);
+          } catch (e) {
+            console.warn('Background display_order sync:', e.message);
+          }
+          showToast('Content order updated.', 'success');
+        }
+      }
+      renderActiveView();
     }
 
     function promptPlatforms(p) { try { const v = JSON.parse(p.platforms_json || '[]'); return Array.isArray(v) ? v : []; } catch(e) { return []; } }
